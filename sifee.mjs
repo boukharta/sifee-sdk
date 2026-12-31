@@ -1,4 +1,4 @@
-// Offline USD estimates from caller-supplied rates per million tokens.
+// Compare supplied rates or fetch standard token rates from SIFee.
 export function compare(rates, inputTokens, outputTokens) {
   for (const n of [inputTokens, outputTokens]) {
     if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('Invalid token count');
@@ -20,4 +20,31 @@ export function changes(before, after) {
   return Object.fromEntries(Object.entries(after)
     .filter(([name]) => Object.hasOwn(before, name))
     .map(([name, [a, b]]) => [name, [a - before[name][0], b - before[name][1]]]));
+}
+
+export function parsePrices(data) {
+  if (data.version !== 1 || data.currency !== 'USD')
+    throw new Error('Unsupported SIFee version or currency');
+  if (!Array.isArray(data.prices) || data.count !== data.prices.length)
+    throw new Error('Incomplete SIFee snapshot');
+  const rates = {};
+  for (const row of data.prices) {
+    if (row.kind !== 'api') continue;
+    if (![row.provider, row.model].every(s => typeof s === 'string' && s.trim()))
+      throw new Error('Missing provider or model');
+    const key = row.provider + ' / ' + row.model;
+    if (Object.hasOwn(rates, key)) throw new Error('Duplicate offer: ' + key);
+    rates[key] = [row.input, row.output];
+  }
+  if (!Object.keys(rates).length) throw new Error('No API offers');
+  compare(rates, 0, 0);
+  return {checked: data.checked, rates};
+}
+
+export async function fetchPrices() {
+  const response = await fetch('https://sifee.si/api/v1/prices', {
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!response.ok) throw new Error('SIFee HTTP ' + response.status);
+  return parsePrices(await response.json());
 }

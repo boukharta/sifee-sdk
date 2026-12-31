@@ -9,3 +9,16 @@ for args in [(rates,-1,0),(rates,0,1.5),({'A':[0,float('nan')]},0,0),({'A':[-1,2
     except ValueError:
         continue
     raise AssertionError(args)
+
+from sifee import parse_prices
+offer = dict(kind="api", provider="P", model="A", input=0, output=2)
+sample = dict(version=1, currency="USD", checked="2026-12-31T00:00:00Z",
+              count=2, prices=[offer, dict(kind="gpu")])
+assert parse_prices(sample)["rates"] == {"P / A": [0, 2]}
+for patch in [dict(count=3), dict(currency="EUR"), dict(prices=[offer, offer]),
+              dict(prices=[offer, dict(offer, model="B", input=-1)])]:
+    try:
+        parse_prices({**sample, **patch})
+    except ValueError:
+        continue
+    raise AssertionError(patch)
